@@ -1,0 +1,32 @@
+# Dependencies
+node_modules
+functions/node_modules
+functions/lib
+
+# Next.js
+.next
+out
+
+# Environment — NEVER commit these
+.env
+.env.local
+.env.*.local
+serviceAccountKey.json
+
+# Firebase
+.firebase
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# Build outputs
+dist
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode
+.idea
+*.swp

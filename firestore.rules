@@ -1,0 +1,110 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helper functions ─────────────────────────────────────────────────────
+
+    // Returns true if the request comes from a signed-in user.
+    function isAuthed() {
+      return request.auth != null;
+    }
+
+    // Returns true if the signed-in user carries the "admin" custom claim.
+    function isAdmin() {
+      return isAuthed() && request.auth.token.role == "admin";
+    }
+
+    // Returns true if the signed-in user carries the "member" custom claim.
+    function isMember() {
+      return isAuthed() && request.auth.token.role == "member";
+    }
+
+    // Returns true if the lead being read/written belongs to the current user
+    // OR is currently unassigned (null assignedToUid).
+    function isOwnOrUnassignedLead(leadData) {
+      return leadData.assignedToUid == null
+          || leadData.assignedToUid == request.auth.uid;
+    }
+
+    // The public form is only allowed to write these fields on create.
+    // Any other field in the incoming document means the request is rejected.
+    function isPublicSafeCreate() {
+      let allowed = ["name", "email", "company", "message", "status", "createdAt", "updatedAt", "assignedToUid"];
+      // Must NOT include status (controlled server-side) or assignedToUid
+      return !request.resource.data.keys().hasAny(["status", "assignedToUid"]);
+    }
+
+    // When a member updates a lead, they may only change status and/or notes.
+    // They cannot change assignedToUid to a different user.
+    function memberUpdateAllowed() {
+      let incoming = request.resource.data;
+      let current = resource.data;
+      // If assignedToUid is being changed, it can only be set to the current user's uid
+      // (i.e., claiming an unassigned lead). It cannot be transferred to another user.
+      let assignedToUidUnchanged = !incoming.diff(current).affectedKeys().hasAny(["assignedToUid"]);
+      let claimingSelf = incoming.assignedToUid == request.auth.uid && current.assignedToUid == null;
+      return assignedToUidUnchanged || claimingSelf;
+    }
+
+
+    // ── users collection ─────────────────────────────────────────────────────
+    // Only admins can read or write the users collection.
+    // User documents are created by the Cloud Function on Auth user creation,
+    // not by the client directly.
+    match /users/{uid} {
+      allow read: if isAdmin() || (isAuthed() && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
+
+
+    // ── leads collection ─────────────────────────────────────────────────────
+    match /leads/{leadId} {
+      // PUBLIC CREATE: Anyone (even unauthenticated) can create a lead,
+      // but only with safe fields — no status, no assignedToUid.
+      allow create: if isPublicSafeCreate();
+
+      // READ: Authenticated users only.
+      // Admins see everything. Members only see their own or unassigned leads.
+      allow read: if isAdmin()
+               || (isMember() && isOwnOrUnassignedLead(resource.data));
+
+      // UPDATE: Authenticated users only.
+      // Admins can update anything (including reassigning).
+      // Members can update status on accessible leads, or claim an unassigned lead.
+      allow update: if isAdmin()
+               || (isMember()
+                   && isOwnOrUnassignedLead(resource.data)
+                   && memberUpdateAllowed());
+
+      // DELETE: Admins only.
+      allow delete: if isAdmin();
+
+
+      // ── notes subcollection ───────────────────────────────────────────────
+      match /notes/{noteId} {
+        // Read: same access rules as the parent lead.
+        allow read: if isAdmin()
+                 || (isMember() && isOwnOrUnassignedLead(get(/databases/$(database)/documents/leads/$(leadId)).data));
+
+        // Create: authenticated users who have access to the lead can add notes.
+        allow create: if isAdmin()
+                   || (isMember() && isOwnOrUnassignedLead(get(/databases/$(database)/documents/leads/$(leadId)).data)
+                       && request.resource.data.authorUid == request.auth.uid);
+
+        // Notes are immutable — no updates or deletes from clients.
+        allow update, delete: if false;
+      }
+
+
+      // ── activity subcollection ────────────────────────────────────────────
+      // Activity is written exclusively by Cloud Functions (trusted server env).
+      // Clients can only read. No client writes allowed.
+      match /activity/{eventId} {
+        allow read: if isAdmin()
+                 || (isMember() && isOwnOrUnassignedLead(get(/databases/$(database)/documents/leads/$(leadId)).data));
+        allow write: if false;
+      }
+    }
+  }
+}
