@@ -50,7 +50,7 @@ export default function ApplyPage() {
   const {
     register,
     handleSubmit,
-    formState: { errors, isValid, isDirty },
+    formState: { errors, isValid, isDirty, isSubmitting },
   } = useForm<CreateLeadInput>({
     resolver: zodResolver(createLeadSchema),
     mode: "onBlur",
@@ -206,11 +206,11 @@ export default function ApplyPage() {
               {/* Submit */}
               <button
                 type="submit"
-                disabled={submitState === "submitting"}
+                disabled={submitState === "submitting" || isSubmitting}
                 className="btn-primary w-full text-base py-2.5"
                 id="apply-submit"
               >
-                {submitState === "submitting" ? (
+                {submitState === "submitting" || isSubmitting ? (
                   <>
                     <div className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
                     Sending…

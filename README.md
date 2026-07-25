@@ -254,7 +254,7 @@ async function seed() {
   const adminUser = await auth.createUser({
     displayName: 'Admin User',
     email: 'admin@pulse.demo',
-    password: 'pulse-admin-2024',
+    password: 'SecurePulse2026!',
   });
   await auth.setCustomUserClaims(adminUser.uid, { role: 'admin' });
   await db.collection('users').doc(adminUser.uid).set({
@@ -268,7 +268,7 @@ async function seed() {
   const memberUser = await auth.createUser({
     displayName: 'Member User',
     email: 'member@pulse.demo',
-    password: 'pulse-member-2024',
+    password: 'SecurePulse2026!',
   });
   await auth.setCustomUserClaims(memberUser.uid, { role: 'member' });
   await db.collection('users').doc(memberUser.uid).set({
@@ -276,6 +276,19 @@ async function seed() {
     email: 'member@pulse.demo',
     role: 'member',
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+
+  // Create some realistic demo leads
+  const leadsRef = db.collection('leads');
+  await leadsRef.add({
+    name: "Emily Chen",
+    email: "echen@starkindustries.com",
+    company: "Stark Industries",
+    message: "We're looking to upgrade our enterprise tooling next quarter. Do you offer bulk licensing?",
+    status: "new",
+    assignedToUid: null,
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    updatedAt: admin.firestore.FieldValue.serverTimestamp()
   });
 
   console.log('Seeded!');
@@ -291,8 +304,8 @@ seed();
 
 | Role | Email | Password |
 |---|---|---|
-| Admin | `admin@pulse.demo` | `pulse-admin-2024` |
-| Member | `member@pulse.demo` | `pulse-member-2024` |
+| Admin | `admin@pulse.demo` | `SecurePulse2026!` |
+| Member | `member@pulse.demo` | `SecurePulse2026!` |
 
 ---
 

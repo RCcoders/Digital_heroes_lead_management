@@ -200,6 +200,16 @@ describe("Member — update access", () => {
       updateDoc(leadRef, { assignedToUid: MEMBER_2_UID })
     );
   });
+
+  it("BLOCKS member from claiming an unassigned lead for a different user", async () => {
+    await seedLead("lead-unassigned2", { assignedToUid: null });
+    const ctx = testEnv.authenticatedContext(MEMBER_1_UID, MEMBER_1_TOKEN);
+    const leadRef = doc(ctx.firestore(), "leads", "lead-unassigned2");
+    // Member can only claim it for themselves, they cannot assign it to someone else
+    await assertFails(
+      updateDoc(leadRef, { assignedToUid: MEMBER_2_UID })
+    );
+  });
 });
 
 // ── ADMIN: unrestricted access ────────────────────────────────────────────────

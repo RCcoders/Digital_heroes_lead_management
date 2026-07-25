@@ -10,17 +10,18 @@ import {
   where,
   orderBy,
   onSnapshot,
+  getDocs,
   type Query,
 } from "firebase/firestore";
 import { getClientDb } from "@/lib/firebase";
-import { leadConverter } from "@/lib/firestore-converters";
+import { leadConverter, userProfileConverter } from "@/lib/firestore-converters";
 import { useAuth } from "@/context/AuthContext";
 import StatusBadge from "@/components/StatusBadge";
 import LeadCard from "@/components/LeadCard";
 import KanbanBoard from "@/components/KanbanBoard";
 import { LeadTableSkeleton, KanbanSkeleton } from "@/components/SkeletonLoader";
 import { NoLeadsEmpty } from "@/components/EmptyState";
-import type { Lead, LeadStatus } from "@/types";
+import type { Lead, LeadStatus, UserProfile } from "@/types";
 import { LEAD_STATUSES, STATUS_CONFIG } from "@/types";
 import clsx from "clsx";
 import Link from "next/link";
@@ -40,8 +41,18 @@ export default function DashboardPage() {
   const [statusFilter, setStatusFilter] = useState<LeadStatus | "">("");
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("list");
+  const [users, setUsers] = useState<UserProfile[]>([]);
 
   const isAdmin = user?.role === "admin";
+
+  // ── Fetch users list (admin only, for assignment mapping) ──────────────────
+  useEffect(() => {
+    if (!isAdmin) return;
+    const usersRef = collection(getClientDb(), "users").withConverter(userProfileConverter);
+    getDocs(usersRef).then((snap) => {
+      setUsers(snap.docs.map((d) => d.data()));
+    });
+  }, [isAdmin]);
 
   // ── Firestore real-time subscription ──────────────────────────────────────
   useEffect(() => {
@@ -123,8 +134,16 @@ export default function DashboardPage() {
           (l.company ?? "").toLowerCase().includes(q)
       );
     }
-    return result;
-  }, [leads, statusFilter, searchQuery]);
+    
+    return result.map(l => ({
+      ...l,
+      assignedToName: l.assignedToUid
+        ? (l.assignedToUid === user?.uid 
+            ? user.displayName || "You" 
+            : users.find(u => u.uid === l.assignedToUid)?.name)
+        : undefined
+    }));
+  }, [leads, statusFilter, searchQuery, users, user]);
 
   const isFiltered = Boolean(statusFilter || searchQuery.trim());
 
